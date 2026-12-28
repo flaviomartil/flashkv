@@ -24,6 +24,7 @@ public final class FlashKVTest {
         testInvalidArgumentsPrintUsageAndFail();
         testOpenFailureForFilePath();
         testOpenFailureForLockedStore();
+        testDamagedTableIsReportedAndSessionContinues();
         testInvalidPathIsReported();
         testRunExecutesRepl();
         testInvalidArgsPrintUsage();
@@ -115,6 +116,41 @@ public final class FlashKVTest {
             Asserts.assertEquals(1L, result.stderr().lines().count(), "open error should be one line");
         } finally {
             deleteRecursively(tempDir);
+        }
+    }
+
+    private static void testDamagedTableIsReportedAndSessionContinues() throws Exception {
+        int[] lengths = {10_000, 2147483647};
+        for (int length : lengths) {
+            Path tempDir = Files.createTempDirectory("flashkv-cli-damaged-table-test-");
+            try {
+                try (LSMEngine ignored = LSMEngine.open(tempDir)) {
+                    ignored.put("a", "1".getBytes(StandardCharsets.UTF_8));
+                }
+                Path table = tempDir.resolve("sstable-0000000000000001.db");
+                Asserts.assertTrue(Files.exists(table), "table file should exist: " + table);
+                try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(table.toFile(), "rw")) {
+                    file.seek(5);
+                    file.writeInt(length);
+                }
+                String expectedError;
+                if (length == 10_000) {
+                    expectedError = "error: java.io.EOFException";
+                } else {
+                    expectedError = "error: java.lang.OutOfMemoryError: Requested array size exceeds VM limit";
+                }
+                CliResult result = runCliWithInput("get a\nget b\nexit\n", tempDir.toString());
+                Asserts.assertTrue(result.stdout().lines().anyMatch(line -> line.equals(expectedError)),
+                        "expected one line '" + expectedError + "' in output: " + result.stdout());
+                Asserts.assertTrue(!result.stdout().contains("error: null"),
+                        "a damaged read should not print 'error: null': " + result.stdout());
+                Asserts.assertTrue(result.stdout().contains("(nil)"),
+                        "the command after the error should still work: " + result.stdout());
+                Asserts.assertTrue(result.stdout().contains("bye"),
+                        "the REPL session should still exit: " + result.stdout());
+            } finally {
+                deleteRecursively(tempDir);
+            }
         }
     }
 

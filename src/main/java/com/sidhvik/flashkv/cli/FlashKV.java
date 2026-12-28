@@ -62,7 +62,7 @@ public final class FlashKV {
         try {
             dir = Path.of(folder);
             engine = LSMEngine.open(dir);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             err.println(("Could not open store at " + folder + ": " + e).replaceAll("\\R", " "));
             return 1;
         }
@@ -80,8 +80,8 @@ public final class FlashKV {
                     if (!execute(engine, line, out)) {
                         break;
                     }
-                } catch (Exception e) {
-                    out.println("error: " + e.getMessage());
+                } catch (Throwable t) {
+                    out.println("error: " + String.valueOf(t).replaceAll("\\R", " "));
                 }
             }
         }
