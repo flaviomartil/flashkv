@@ -124,8 +124,8 @@ public final class FlashKVTest {
         for (int length : lengths) {
             Path tempDir = Files.createTempDirectory("flashkv-cli-damaged-table-test-");
             try {
-                try (LSMEngine ignored = LSMEngine.open(tempDir)) {
-                    ignored.put("a", "1".getBytes(StandardCharsets.UTF_8));
+                try (LSMEngine engine = LSMEngine.open(tempDir)) {
+                    engine.put("a", "1".getBytes(StandardCharsets.UTF_8));
                 }
                 Path table = tempDir.resolve("sstable-0000000000000001.db");
                 Asserts.assertTrue(Files.exists(table), "table file should exist: " + table);
